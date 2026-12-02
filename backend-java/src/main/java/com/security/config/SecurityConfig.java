@@ -26,15 +26,22 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, LoginService loginService) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, LoginService loginService,
+                                    SecurityAccessDeniedHandler deniedHandler) throws Exception {
         http
             .cors(Customizer.withDefaults())
             .csrf(csrf -> csrf.disable())   // tokens travel in a header, not a cookie
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(e -> e
+                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                .accessDeniedHandler(deniedHandler))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/health", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/users").hasAuthority("USER_READ")
+                .requestMatchers(HttpMethod.PUT, "/api/admin/users/*/role").hasAuthority("ASSIGN_ROLES")
+                .requestMatchers(HttpMethod.GET, "/api/resources").hasAuthority("RESOURCE_READ")
+                .requestMatchers(HttpMethod.POST, "/api/resources").hasAuthority("RESOURCE_WRITE")
                 .anyRequest().authenticated())
             .addFilterBefore(new SessionTokenFilter(loginService), UsernamePasswordAuthenticationFilter.class);
         return http.build();
