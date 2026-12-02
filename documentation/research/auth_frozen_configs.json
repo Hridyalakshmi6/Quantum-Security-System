@@ -1,0 +1,92 @@
+{
+  "frozen": {
+    "4": {
+      "QSVC": {
+        "alpha": 1.0,
+        "C": 10.0
+      },
+      "SVM-RBF": {
+        "C": 1,
+        "gamma": 0.1
+      },
+      "RandomForest": {
+        "n_estimators": 100,
+        "max_depth": 8
+      },
+      "LogReg": {
+        "C": 0.1
+      }
+    },
+    "6": {
+      "QSVC": {
+        "alpha": 0.5,
+        "C": 1.0
+      },
+      "SVM-RBF": {
+        "C": 10,
+        "gamma": 0.1
+      },
+      "RandomForest": {
+        "n_estimators": 200,
+        "max_depth": null
+      },
+      "LogReg": {
+        "C": 10.0
+      }
+    },
+    "8": {
+      "QSVC": {
+        "alpha": 0.1,
+        "C": 1.0
+      },
+      "SVM-RBF": {
+        "C": 1,
+        "gamma": 0.1
+      },
+      "RandomForest": {
+        "n_estimators": 200,
+        "max_depth": 8
+      },
+      "LogReg": {
+        "C": 1.0
+      }
+    },
+    "21": {
+      "SVM-RBF": {
+        "C": 10,
+        "gamma": "scale"
+      },
+      "RandomForest": {
+        "n_estimators": 200,
+        "max_depth": null
+      },
+      "LogReg": {
+        "C": 10.0
+      }
+    }
+  },
+  "zz_reps": 2,
+  "users": [
+    "s008",
+    "s010",
+    "s011",
+    "s012",
+    "s013",
+    "s015",
+    "s016",
+    "s017",
+    "s018",
+    "s019",
+    "s020",
+    "s021",
+    "s022",
+    "s024",
+    "s025",
+    "s026",
+    "s027",
+    "s028",
+    "s029",
+    "s030"
+  ],
+  "protocol": "train s1-5, val s6, test s7-8; threshold=EER on val"
+}

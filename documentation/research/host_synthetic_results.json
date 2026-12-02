@@ -1,0 +1,82 @@
+{
+  "synthetic_demo": true,
+  "protocol": "train users 0-39, validation 40-49, test 50-59; fixed hyperparameters",
+  "results": {
+    "RandomForest": {
+      "auc": 0.9572735894372529,
+      "false_alarm_rate": 0.009015777610818933,
+      "recall": 0.8032786885245902,
+      "precision": 0.953307392996109,
+      "f1": 0.8718861209964414,
+      "tp": 245,
+      "fn": 60,
+      "fp": 12,
+      "tn": 1319,
+      "per_attack": {
+        "brute_force": {
+          "n": 61,
+          "recall": 0.9508196721311475,
+          "auc": 0.9888041778029585
+        },
+        "file_snooping": {
+          "n": 46,
+          "recall": 0.9565217391304348,
+          "auc": 0.9905432332669128
+        },
+        "suspicious_process": {
+          "n": 68,
+          "recall": 0.6911764705882353,
+          "auc": 0.9437894992707827
+        },
+        "config_tamper": {
+          "n": 68,
+          "recall": 0.5735294117647058,
+          "auc": 0.9109305254784108
+        },
+        "privilege_probe": {
+          "n": 62,
+          "recall": 0.9193548387096774,
+          "auc": 0.9671845083735245
+        }
+      }
+    },
+    "IsolationForest": {
+      "auc": 0.928097941890111,
+      "false_alarm_rate": 0.003756574004507889,
+      "recall": 0.18360655737704917,
+      "precision": 0.9180327868852459,
+      "f1": 0.30601092896174864,
+      "tp": 56,
+      "fn": 249,
+      "fp": 5,
+      "tn": 1326,
+      "per_attack": {
+        "brute_force": {
+          "n": 61,
+          "recall": 0.14754098360655737,
+          "auc": 0.9267283319579757
+        },
+        "file_snooping": {
+          "n": 46,
+          "recall": 0.21739130434782608,
+          "auc": 0.9652761898539837
+        },
+        "suspicious_process": {
+          "n": 68,
+          "recall": 0.1323529411764706,
+          "auc": 0.9282383877668272
+        },
+        "config_tamper": {
+          "n": 68,
+          "recall": 0.07352941176470588,
+          "auc": 0.8893357493260264
+        },
+        "privilege_probe": {
+          "n": 62,
+          "recall": 0.3709677419354839,
+          "auc": 0.9442209350233877
+        }
+      }
+    }
+  }
+}
