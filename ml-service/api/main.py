@@ -41,3 +41,27 @@ def predict(req: AuthRequest, x_internal_key: str | None = Header(default=None))
         raise HTTPException(status_code=404, detail="no model for this user")
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+# ---- Task 5.3: host intrusion detection (model trained on SYNTHETIC data) ----
+from pydantic import ConfigDict, Field
+from host_detection.serving import host_score
+
+
+class HostWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")   # unknown fields are rejected
+    failed_logins: int = Field(ge=0, le=10000)
+    denied_file_access: int = Field(ge=0, le=10000)
+    restricted_resource_hits: int = Field(ge=0, le=10000)
+    process_launches: int = Field(ge=0, le=10000)
+    suspicious_processes: int = Field(ge=0, le=10000)
+    config_change_attempts: int = Field(ge=0, le=10000)
+    off_hours: int = Field(ge=0, le=1)
+    distinct_resources: int = Field(ge=0, le=10000)
+
+
+@app.post("/ml/host/predict")
+def host_predict(w: HostWindow, x_internal_key: str | None = Header(default=None)):
+    require_key(x_internal_key)
+    try:
+        return host_score(w.model_dump())
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="host model not trained")
