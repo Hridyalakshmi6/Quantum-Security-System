@@ -1,18 +1,25 @@
 package com.security.events;
 
+import com.security.correlation.CorrelationService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
-/** Writes events in the common security_events schema. Module 4 will read and correlate them. */
+/** Writes events in the common security_events schema, then asks the correlation engine to evaluate. */
 @Service
 public class SecurityEventService {
 
-    private final JdbcClient jdbc;
+    private static final Logger log = LoggerFactory.getLogger(SecurityEventService.class);
 
-    public SecurityEventService(JdbcClient jdbc) {
+    private final JdbcClient jdbc;
+    private final CorrelationService correlation;
+
+    public SecurityEventService(JdbcClient jdbc, CorrelationService correlation) {
         this.jdbc = jdbc;
+        this.correlation = correlation;
     }
 
     public void record(Long userId, UUID sessionId, String type, String source, String severity,
@@ -26,5 +33,12 @@ public class SecurityEventService {
                 .param("src", source).param("sev", severity).param("risk", risk)
                 .param("desc", description).param("method", method).param("path", path)
                 .update();
+        if (userId != null) {
+            try {
+                correlation.evaluate(userId, sessionId);
+            } catch (RuntimeException e) {
+                log.error("correlation failed for user {}", userId, e);   // never break the caller's response
+            }
+        }
     }
 }
