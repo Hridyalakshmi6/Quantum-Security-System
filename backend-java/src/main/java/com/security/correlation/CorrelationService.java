@@ -23,11 +23,11 @@ public class CorrelationService {
     }
 
     private final JdbcClient jdbc;
-    private final org.springframework.context.ApplicationEventPublisher events;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
     private final RiskCalculator calculator = new RiskCalculator();
 
-    public CorrelationService(JdbcClient jdbc, org.springframework.context.ApplicationEventPublisher events) {
-        this.events = events;
+    public CorrelationService(JdbcClient jdbc, org.springframework.context.ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
         this.jdbc = jdbc;
     }
 
@@ -47,7 +47,7 @@ public class CorrelationService {
         boolean raised = action != Action.NORMAL && raiseAlertIfNew(userId, sessionId, action, score);
         if (raised && action == Action.RESTRICT) {
             restrict(userId, score);
-            events.publishEvent(new RestrictionAlert(userId, score));
+            publisher.publishEvent(new RestrictionAlert(userId, score));
         }
         return new Result(score, action, raised);
     }
