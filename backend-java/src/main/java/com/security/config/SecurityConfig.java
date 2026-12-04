@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/users").hasAuthority("USER_READ")
                 .requestMatchers(HttpMethod.PUT, "/api/admin/users/*/role").hasAuthority("ASSIGN_ROLES")
+                .requestMatchers(HttpMethod.GET, "/api/admin/alerts").hasAuthority("ALERT_MANAGE")
+                .requestMatchers(HttpMethod.POST, "/api/admin/users/*/restore").hasAuthority("ACCOUNT_RESTORE")
                 .requestMatchers(HttpMethod.GET, "/api/resources").hasAuthority("RESOURCE_READ")
                 .requestMatchers(HttpMethod.POST, "/api/resources").hasAuthority("RESOURCE_WRITE")
                 .anyRequest().authenticated())
