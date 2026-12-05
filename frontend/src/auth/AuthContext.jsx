@@ -1,0 +1,54 @@
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+
+export const API = 'http://localhost:8081'
+const AuthContext = createContext(null)
+
+export function AuthProvider({ children }) {
+  // Token is kept in memory only: a page refresh logs the user out.
+  const [session, setSession] = useState(null) // { token, username, roles }
+
+  const login = useCallback(async (username, password) => {
+    const r = await fetch(`${API}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    })
+    if (!r.ok) {
+      throw new Error(r.status === 401 ? 'Invalid credentials' : `Login failed (HTTP ${r.status})`)
+    }
+    const d = await r.json()
+    setSession({ token: d.token, username: d.username, roles: d.roles })
+  }, [])
+
+  const logout = useCallback(async () => {
+    if (session) {
+      try {
+        await fetch(`${API}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+        })
+      } catch {
+        // the session is dropped locally either way
+      }
+    }
+    setSession(null)
+  }, [session])
+
+  const get = useCallback(async (path) => {
+    const r = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${session.token}` } })
+    if (r.status === 401) {
+      setSession(null)
+      throw new Error('Session expired. Please log in again.')
+    }
+    if (r.status === 403) throw new Error('Your account does not have permission to view this.')
+    if (!r.ok) throw new Error(`Request failed (HTTP ${r.status})`)
+    return r.json()
+  }, [session])
+
+  const value = useMemo(() => ({ session, login, logout, get }), [session, login, logout, get])
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth() {
+  return useContext(AuthContext)
+}
