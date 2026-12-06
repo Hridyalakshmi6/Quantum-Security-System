@@ -4,12 +4,14 @@ import Health from './pages/Health'
 import TypingCapture from './pages/TypingCapture'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
+import Alerts from './pages/Alerts'
 
 function Nav() {
   const { session, logout } = useAuth()
   return (
     <nav className="flex h-11 items-center gap-6 bg-slate-950 px-6 text-sm text-slate-300">
       {session && <NavLink to="/" end className="hover:text-cyan-400">Overview</NavLink>}
+      {session && <NavLink to="/alerts" className="hover:text-cyan-400">Alerts</NavLink>}
       <NavLink to="/status" className="hover:text-cyan-400">Status</NavLink>
       <NavLink to="/capture" className="hover:text-cyan-400">Typing capture</NavLink>
       <span className="ml-auto flex items-center gap-3">
@@ -38,6 +40,7 @@ export default function App() {
         <Nav />
         <Routes>
           <Route path="/" element={<Protected><Overview /></Protected>} />
+          <Route path="/alerts" element={<Protected><Alerts /></Protected>} />
           <Route path="/login" element={<Login />} />
           <Route path="/status" element={<Health />} />
           <Route path="/capture" element={<TypingCapture />} />

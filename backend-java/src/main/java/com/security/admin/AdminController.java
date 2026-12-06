@@ -30,13 +30,15 @@ public class AdminController {
     @GetMapping("/alerts")
     public List<Map<String, Object>> alerts() {
         return jdbc.sql("""
-                SELECT a.id, u.username, a.level, a.risk_score, a.status, a.message,
+                SELECT a.id, a.user_id, u.status AS user_status, u.username, a.level, a.risk_score, a.status, a.message,
                        CAST(a.created_at AS TEXT) AS created_at
                 FROM alerts a JOIN users u ON u.id = a.user_id
                 ORDER BY a.created_at DESC LIMIT 100""")
                 .query((rs, n) -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", rs.getString("id"));
+                    m.put("userId", rs.getLong("user_id"));
+                    m.put("userStatus", rs.getString("user_status"));
                     m.put("username", rs.getString("username"));
                     m.put("level", rs.getString("level"));
                     m.put("riskScore", rs.getBigDecimal("risk_score"));

@@ -45,7 +45,27 @@ export function AuthProvider({ children }) {
     return r.json()
   }, [session])
 
-  const value = useMemo(() => ({ session, login, logout, get }), [session, login, logout, get])
+  const post = useCallback(async (path) => {
+    const r = await fetch(`${API}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } })
+    if (r.status === 401) {
+      setSession(null)
+      throw new Error('Session expired. Please log in again.')
+    }
+    if (r.status === 403) throw new Error('Your account does not have permission to do this.')
+    if (!r.ok) {
+      let msg = `Request failed (HTTP ${r.status})`
+      try {
+        const d = await r.json()
+        if (d.error) msg = d.error
+      } catch {
+        // keep the default message
+      }
+      throw new Error(msg)
+    }
+    return r.json()
+  }, [session])
+
+  const value = useMemo(() => ({ session, login, logout, get, post }), [session, login, logout, get, post])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
