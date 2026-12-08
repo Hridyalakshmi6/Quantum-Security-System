@@ -5,7 +5,7 @@ const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   // Token is kept in memory only: a page refresh logs the user out.
-  const [session, setSession] = useState(null) // { token, username, roles }
+  const [session, setSession] = useState(null) // { token, username, roles, permissions }
 
   const login = useCallback(async (username, password) => {
     const r = await fetch(`${API}/api/auth/login`, {
@@ -17,7 +17,15 @@ export function AuthProvider({ children }) {
       throw new Error(r.status === 401 ? 'Invalid credentials' : `Login failed (HTTP ${r.status})`)
     }
     const d = await r.json()
-    setSession({ token: d.token, username: d.username, roles: d.roles })
+    // Permissions only decide which links are shown. The server enforces every request.
+    let permissions = []
+    try {
+      const m = await fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${d.token}` } })
+      if (m.ok) permissions = (await m.json()).permissions ?? []
+    } catch {
+      // no links shown if this fails; the server still protects everything
+    }
+    setSession({ token: d.token, username: d.username, roles: d.roles, permissions })
   }, [])
 
   const logout = useCallback(async () => {
@@ -65,7 +73,10 @@ export function AuthProvider({ children }) {
     return r.json()
   }, [session])
 
-  const value = useMemo(() => ({ session, login, logout, get, post }), [session, login, logout, get, post])
+  const can = useCallback((permission) => !!session && session.permissions.includes(permission), [session])
+
+  const value = useMemo(() => ({ session, login, logout, get, post, can }),
+    [session, login, logout, get, post, can])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

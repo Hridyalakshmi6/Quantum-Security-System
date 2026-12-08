@@ -43,6 +43,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/admin/alerts").hasAuthority("ALERT_MANAGE")
                 .requestMatchers(HttpMethod.GET, "/api/admin/dashboard").hasAuthority("DASHBOARD_VIEW")
                 .requestMatchers(HttpMethod.POST, "/api/host/events").hasAuthority("HOST_EVENT_INGEST")
+                .requestMatchers(HttpMethod.GET, "/api/admin/audit").hasAuthority("AUDIT_READ")
                 .requestMatchers(HttpMethod.POST, "/api/admin/users/*/restore").hasAuthority("ACCOUNT_RESTORE")
                 .requestMatchers(HttpMethod.GET, "/api/resources").hasAuthority("RESOURCE_READ")
                 .requestMatchers(HttpMethod.POST, "/api/resources").hasAuthority("RESOURCE_WRITE")
