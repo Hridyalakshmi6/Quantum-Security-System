@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext'
 import { visibleNav } from './dashboard/nav'
 import Health from './pages/Health'
 import TypingCapture from './pages/TypingCapture'
+import Enrolment from './pages/Enrolment'
 import Login from './pages/Login'
 import Overview from './pages/Overview'
 import Alerts from './pages/Alerts'
@@ -20,6 +21,7 @@ function Nav() {
       ))}
       <NavLink to="/status" className="hover:text-cyan-400">Status</NavLink>
       <NavLink to="/capture" className="hover:text-cyan-400">Typing capture</NavLink>
+      <NavLink to="/enrolment" className="hover:text-cyan-400">Enrolment</NavLink>
       <span className="ml-auto flex items-center gap-3">
         {session ? (
           <>
@@ -69,6 +71,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/status" element={<Health />} />
           <Route path="/capture" element={<TypingCapture />} />
+          <Route path="/enrolment" element={<Protected><Enrolment /></Protected>} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

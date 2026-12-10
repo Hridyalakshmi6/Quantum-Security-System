@@ -53,8 +53,14 @@ export function AuthProvider({ children }) {
     return r.json()
   }, [session])
 
-  const post = useCallback(async (path) => {
-    const r = await fetch(`${API}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } })
+  const post = useCallback(async (path, body) => {
+    const headers = { Authorization: `Bearer ${session.token}` }
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    const r = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
     if (r.status === 401) {
       setSession(null)
       throw new Error('Session expired. Please log in again.')

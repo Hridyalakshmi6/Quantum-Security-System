@@ -45,7 +45,7 @@ flowchart LR
 
 ## 3. Data model
 
-Migrations V001 to V007 under `database/migrations`.
+Migrations V001 to V008 under `database/migrations`.
 
 | Table | Purpose |
 |---|---|
@@ -56,8 +56,10 @@ Migrations V001 to V007 under `database/migrations`.
 | alerts | WARNING, REAUTHENTICATE or RESTRICT, raised by the correlation engine |
 | authentication_logs | One row per scored typing window |
 | host_events | One row per scored host activity window |
+| enrolment_samples | The 21 timing values per real browser sample; never text |
+| behaviour_model_status | Per-user enrolment state: samples, impostor users, threshold, source |
 
-Not built: `keystroke_samples` and `network_events` (no enrolment flow and no network detector yet).
+Not built: `network_events` (no network detector yet).
 
 ## 4. Correlation and response
 
@@ -91,6 +93,9 @@ attempt 40, typing mismatch 40 (recorded after every 3 consecutive failed window
 | POST /api/auth/register, /login | Public |
 | POST /api/auth/logout, GET /api/auth/me | Any logged-in user |
 | POST /api/auth/keystrokes | Any logged-in user; returns no verdict |
+| GET/POST /api/enrolment/samples | Any logged-in user; stores one sample, returns status |
+| GET /api/enrolment/status | Any logged-in user; own progress and impostor gate |
+| POST /api/enrolment/train | Any logged-in user; refused with 409 until the gates are met |
 | GET /api/users | USER_READ |
 | PUT /api/admin/users/{id}/role | ASSIGN_ROLES |
 | GET /api/admin/dashboard | DASHBOARD_VIEW |
@@ -100,15 +105,22 @@ attempt 40, typing mismatch 40 (recorded after every 3 consecutive failed window
 | POST /api/host/events | HOST_EVENT_INGEST |
 | GET/POST /api/resources | RESOURCE_READ / RESOURCE_WRITE (simulated resources) |
 
-ML service (internal key required): `POST /ml/authentication/predict`, `POST /ml/host/predict`,
-`GET /ml/health`.
+ML service (internal key required): `POST /ml/authentication/predict`,
+`POST /ml/authentication/train`, `POST /ml/host/predict`, `GET /ml/health`.
+
+Real enrolment (Task 2.9) trains on the user's own browser samples with other enrolled users'
+browser samples as impostors; CMU data is never mixed in. A model is only activated once the user
+has at least 40 samples and at least three other users have each reached 40 samples. Until then the
+labelled CMU stand-in model in `models/authentication/v1` keeps the demo working; real models are
+written to `models/authentication/v2` and take precedence when present.
 
 ## 6. Known limitations
 
 - Typing data is fixed-text (the CMU benchmark password), not free-text continuous typing.
   "Continuous" is approximated by requiring consecutive failed windows.
-- Typing models for application users are demo stand-ins trained from CMU subjects. Browser timings
-  differ from the CMU laboratory data, and real enrolment is not built.
+- Typing models for application users are demo stand-ins trained from CMU subjects until real
+  enrolment is trained. Real enrolment now exists but needs three other enrolled users as impostors,
+  so a fresh system falls back to the labelled stand-in model.
 - The host detector is trained on synthetic windows from our own generator; its scores show wiring,
   not real-world detection. The host agent is simulated by an administrator calling the API.
 - The network detector (CICIDS2017) is not built; its data was not downloaded.
