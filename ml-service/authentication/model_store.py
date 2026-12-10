@@ -3,6 +3,7 @@ import datetime
 import json
 import re
 import sys
+from pathlib import Path
 
 import joblib
 import numpy as np
@@ -14,6 +15,8 @@ from authentication.preprocessing import (
     Preprocessor, ROOT, load_cmu, feature_columns, make_split)
 
 MODEL_DIR = ROOT / "models" / "authentication" / "v1"
+# Real enrolments (Task 2.9) live in v2 so the CMU stand-in models in v1 are kept for the demo.
+ENROLLED_DIR = ROOT / "models" / "authentication" / "v2"
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -29,7 +32,8 @@ def eer_threshold(y, s) -> float:
     return float(thr[int(np.argmin(np.abs((1 - tpr) - fpr)))])
 
 
-def train_and_save(user_id, Xtr, ytr, Xva, yva, feature_names, source, model_dir=MODEL_DIR):
+def train_and_save(user_id, Xtr, ytr, Xva, yva, feature_names, source, model_dir=MODEL_DIR,
+                   extra=None):
     safe_id(user_id)
     pre = Preprocessor().fit(Xtr)
     clf = RandomForestClassifier(n_estimators=200, max_depth=None,
@@ -46,12 +50,22 @@ def train_and_save(user_id, Xtr, ytr, Xva, yva, feature_names, source, model_dir
         "versions": {"python": sys.version.split()[0], "scikit-learn": sklearn.__version__,
                      "numpy": np.__version__},
     }
+    if extra:
+        meta.update(extra)
     (folder / "metadata.json").write_text(json.dumps(meta, indent=2))
     return meta
 
 
-def load_bundle(user_id, model_dir=MODEL_DIR):
-    folder = model_dir / safe_id(user_id)
+def model_folder(user_id, model_dir=None):
+    """Real enrolment (v2) takes precedence over the CMU stand-in (v1) when no dir is given."""
+    if model_dir is not None:
+        return Path(model_dir) / safe_id(user_id)
+    enrolled = ENROLLED_DIR / safe_id(user_id)
+    return enrolled if enrolled.exists() else MODEL_DIR / safe_id(user_id)
+
+
+def load_bundle(user_id, model_dir=None):
+    folder = model_folder(user_id, model_dir)
     bundle = joblib.load(folder / "model.joblib")
     bundle["meta"] = json.loads((folder / "metadata.json").read_text())
     return bundle

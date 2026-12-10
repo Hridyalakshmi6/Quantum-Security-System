@@ -17,6 +17,10 @@ public class MlAuthClient {
     public record Verdict(double score, double threshold, boolean match) {
     }
 
+    public record TrainResult(double threshold, int nTrain, int nVal, int nGenuine, int nImpostor,
+                              String source) {
+    }
+
     private final RestClient client;
     private final String key;
 
@@ -41,5 +45,28 @@ public class MlAuthClient {
             throw new IllegalStateException("unexpected response from the ML service");
         }
         return new Verdict(s.doubleValue(), t.doubleValue(), m);
+    }
+
+    /** Trains a per-user model from real browser samples; others' samples are the impostors. */
+    public TrainResult train(String modelId, List<List<Double>> genuine, List<List<Double>> impostors) {
+        Map<?, ?> body = client.post()
+                .uri("/ml/authentication/train")
+                .header("X-Internal-Key", key)
+                .body(Map.of("user_id", modelId, "genuine", genuine, "impostors", impostors))
+                .retrieve()
+                .body(Map.class);
+        if (body == null || !(body.get("threshold") instanceof Number t)) {
+            throw new IllegalStateException("unexpected response from the ML service");
+        }
+        return new TrainResult(t.doubleValue(), asInt(body.get("n_train")), asInt(body.get("n_val")),
+                asInt(body.get("n_genuine")), asInt(body.get("n_impostor")), asString(body.get("data_source")));
+    }
+
+    private static int asInt(Object value) {
+        return value instanceof Number n ? n.intValue() : 0;
+    }
+
+    private static String asString(Object value) {
+        return value instanceof String s ? s : "";
     }
 }

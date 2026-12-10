@@ -1,7 +1,7 @@
 """ML service entry point. Stateless inference API called only by the Java backend."""
 import os
 from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from authentication.model_store import load_bundle, score
 
 app = FastAPI(title="QSS ML Service", version="0.1.0")
@@ -41,8 +41,31 @@ def predict(req: AuthRequest, x_internal_key: str | None = Header(default=None))
         raise HTTPException(status_code=404, detail="no model for this user")
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+# ---- Task 2.9: train a per-user model from real browser enrolment windows ----
+from authentication.enrolment_train import train_from_samples
+
+
+class TrainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: str
+    genuine: list[list[float]]     # the user's own windows
+    impostors: list[list[float]]   # windows from other enrolled users (same browser pipeline)
+
+
+@app.post("/ml/authentication/train")
+def train_model(req: TrainRequest, x_internal_key: str | None = Header(default=None)):
+    require_key(x_internal_key)
+    try:
+        meta = train_from_samples(req.user_id, req.genuine, req.impostors)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    _cache.pop(req.user_id, None)   # use the freshly trained model on the next score
+    return {"threshold": meta["threshold"], "n_train": meta["n_train"], "n_val": meta["n_val"],
+            "n_genuine": meta["n_genuine"], "n_impostor": meta["n_impostor"],
+            "data_source": meta["data_source"]}
+
+
 # ---- Task 5.3: host intrusion detection (model trained on SYNTHETIC data) ----
-from pydantic import ConfigDict, Field
 from host_detection.serving import host_score
 
 
