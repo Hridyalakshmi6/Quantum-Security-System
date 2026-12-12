@@ -3,10 +3,20 @@ package com.security.behaviour;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EnrolmentPolicyTest {
+
+    @Test
+    void samplesAreCappedAtTwoHundred() {
+        assertEquals(200, EnrolmentPolicy.MAX_GENUINE_SAMPLES);
+        assertFalse(EnrolmentPolicy.sampleCapReached(EnrolmentPolicy.MAX_GENUINE_SAMPLES - 1));
+        assertTrue(EnrolmentPolicy.sampleCapReached(EnrolmentPolicy.MAX_GENUINE_SAMPLES));
+        assertTrue(EnrolmentPolicy.sampleCapReached(EnrolmentPolicy.MAX_GENUINE_SAMPLES + 1));
+    }
 
     @Test
     void needsEnoughOwnSamplesFirst() {

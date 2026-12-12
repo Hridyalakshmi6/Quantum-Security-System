@@ -1,11 +1,13 @@
 package com.security.behaviour;
 
 import com.security.auth.AuthUser;
+import com.security.auth.LoginService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,13 +32,25 @@ public class EnrolmentService {
 
     private final JdbcClient jdbc;
     private final MlAuthClient ml;
+    private final LoginService login;
 
-    public EnrolmentService(JdbcClient jdbc, MlAuthClient ml) {
+    public EnrolmentService(JdbcClient jdbc, MlAuthClient ml, LoginService login) {
         this.jdbc = jdbc;
         this.ml = ml;
+        this.login = login;
     }
 
+    @Transactional
     public Map<String, Object> recordSample(AuthUser user, List<Double> features) {
+        // Serialise one user's sample inserts so two concurrent requests cannot exceed the cap.
+        jdbc.sql("SELECT id FROM users WHERE id = :u FOR UPDATE")
+                .param("u", user.userId()).query(Long.class).single();
+        long own = ownSamples(user.userId());
+        if (EnrolmentPolicy.sampleCapReached(Math.toIntExact(own))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "sample limit reached: at most " + EnrolmentPolicy.MAX_GENUINE_SAMPLES
+                            + " samples are stored per user");
+        }
         jdbc.sql("INSERT INTO enrolment_samples (user_id, features) VALUES (:u, CAST(:f AS JSONB))")
                 .param("u", user.userId()).param("f", toJson(features)).update();
         jdbc.sql("""
@@ -72,7 +86,13 @@ public class EnrolmentService {
         return out;
     }
 
-    public Map<String, Object> train(AuthUser user) {
+    public Map<String, Object> train(AuthUser user, String password) {
+        // Retraining is a sensitive action: a stolen session alone must not be enough.
+        if (!login.verifyPassword(user, password)) {
+            auditRetrainDenied(user);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "password check failed");
+        }
+
         long own = ownSamples(user.userId());
         int others = otherEnrolledUsers(user.userId());
         String reason = EnrolmentPolicy.blockReason(Math.toIntExact(own), others);
@@ -153,6 +173,13 @@ public class EnrolmentService {
                 .param("cap", EnrolmentPolicy.MAX_IMPOSTOR_SAMPLES_PER_USER)
                 .query(String.class).list()
                 .stream().map(this::parse).toList();
+    }
+
+    private void auditRetrainDenied(AuthUser user) {
+        jdbc.sql("""
+                INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details)
+                VALUES (:u, 'MODEL_RETRAIN_DENIED', 'USER', CAST(:tid AS VARCHAR), '{}'::jsonb)""")
+                .param("u", user.userId()).param("tid", String.valueOf(user.userId())).update();
     }
 
     private void audit(AuthUser user, int samples, int impostorUsers) {

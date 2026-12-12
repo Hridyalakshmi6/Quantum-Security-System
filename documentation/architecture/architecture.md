@@ -93,9 +93,9 @@ attempt 40, typing mismatch 40 (recorded after every 3 consecutive failed window
 | POST /api/auth/register, /login | Public |
 | POST /api/auth/logout, GET /api/auth/me | Any logged-in user |
 | POST /api/auth/keystrokes | Any logged-in user; returns no verdict |
-| GET/POST /api/enrolment/samples | Any logged-in user; stores one sample, returns status |
+| GET/POST /api/enrolment/samples | Any logged-in user; stores one sample (409 at 200 samples), returns status |
 | GET /api/enrolment/status | Any logged-in user; own progress and impostor gate |
-| POST /api/enrolment/train | Any logged-in user; refused with 409 until the gates are met |
+| POST /api/enrolment/train | Any logged-in user; requires the account password (403 on mismatch, audited), refused with 409 until the gates are met |
 | GET /api/users | USER_READ |
 | PUT /api/admin/users/{id}/role | ASSIGN_ROLES |
 | GET /api/admin/dashboard | DASHBOARD_VIEW |
@@ -129,4 +129,10 @@ written to `models/authentication/v2` and take precedence when present.
 - Risk values, windows and thresholds are initial design values.
 - Re-authentication is recorded as an alert but not enforced. Email delivery was tested only against
   a local test server and a failure path.
+- Enrolment stores at most 200 samples per user. The cap is enforced in the API without a schema change;
+  older samples are never deleted, so an attacker cannot push out genuine ones.
+- Retraining requires the account password and shares the login failure counter and lockout, so a stolen
+  session alone cannot retrain a victim's model.
+- The browser treats the first 10 accepted enrolment attempts as practice and does not send them. This is
+  a client-side convenience only: a client that bypasses the page can still send samples immediately.
 - Dashboard sections not built: model comparison, active sessions, and email alert views.

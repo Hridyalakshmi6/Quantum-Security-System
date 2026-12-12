@@ -2,11 +2,28 @@
 // describe progress and what to tell the user.
 export const TARGET_SAMPLES = 40
 export const MIN_IMPOSTOR_USERS = 3
+export const PRACTICE_ATTEMPTS = 10
 
 export const STATUS_LABEL = {
   PENDING: 'Not trained',
   INSUFFICIENT_IMPOSTORS: 'Waiting for other users',
   ACTIVE: 'Active',
+}
+
+/**
+ * Early attempts are unrepresentative: typing speed drifts while learning the phrase.
+ * The first PRACTICE_ATTEMPTS accepted samples are practice and are never sent to the server.
+ * `acceptedPracticeCount` is how many practice samples have already been accepted.
+ */
+export function classifyAttempt(acceptedPracticeCount, target = PRACTICE_ATTEMPTS) {
+  const start = Number.isFinite(acceptedPracticeCount) && acceptedPracticeCount > 0
+    ? Math.floor(acceptedPracticeCount)
+    : 0
+  const attempt = start + 1
+  if (attempt <= target) {
+    return { practice: true, attempt, target, label: `practice ${attempt}/${target}` }
+  }
+  return { practice: false, attempt, target, label: null }
 }
 
 export function statusLabel(status) {

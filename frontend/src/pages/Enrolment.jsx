@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { PASSPHRASE, extractFeatures } from '../typing/keystrokeCapture'
-import { gateHint, progressPercent, statusLabel } from '../typing/enrolment'
+import { gateHint, progressPercent, statusLabel, classifyAttempt, PRACTICE_ATTEMPTS } from '../typing/enrolment'
 
 export default function Enrolment() {
   const { get, post } = useAuth()
@@ -10,6 +10,8 @@ export default function Enrolment() {
   const [status, setStatus] = useState(null)
   const [message, setMessage] = useState('Type the phrase and press Enter.')
   const [busy, setBusy] = useState(false)
+  const [practiceCount, setPracticeCount] = useState(0)
+  const [password, setPassword] = useState('')
 
   const load = useCallback(() => {
     get('/api/enrolment/status').then(setStatus).catch((e) => setMessage(e.message))
@@ -23,6 +25,12 @@ export default function Enrolment() {
     inputRef.current.value = ''
     if (!result.ok) {
       setMessage(`Rejected: ${result.reason}. Retype the phrase.`)
+      return
+    }
+    const attempt = classifyAttempt(practiceCount)
+    if (attempt.practice) {
+      setPracticeCount(attempt.attempt)
+      setMessage(`${attempt.label} — practice only, not sent yet.`)
       return
     }
     setBusy(true)
@@ -46,16 +54,21 @@ export default function Enrolment() {
   }
 
   const train = async () => {
+    if (!password) {
+      setMessage('Enter your account password to retrain.')
+      return
+    }
     setBusy(true)
     setMessage('Training your model...')
     try {
-      const next = await post('/api/enrolment/train')
+      const next = await post('/api/enrolment/train', { password })
       setStatus(next)
       setMessage('Model trained and active.')
     } catch (e) {
       setMessage(e.message)
       load()
     } finally {
+      setPassword('')
       setBusy(false)
     }
   }
@@ -71,8 +84,9 @@ export default function Enrolment() {
       <div className="w-[32rem] rounded-xl bg-slate-800 p-8 shadow-lg">
         <h1 className="text-xl font-bold text-cyan-400">Enrol your typing rhythm</h1>
         <p className="mt-2 text-sm text-slate-400">
-          Type the phrase 40 to 60 times. Only the 21 timing numbers per sample are stored,
-          never the text. Your model is trained against other enrolled users&apos; samples as impostors.
+          Type the phrase 40 to 60 times. The first {PRACTICE_ATTEMPTS} accepted attempts are practice
+          and are not counted. Only the 21 timing numbers per sample are stored, never the text.
+          Your model is trained against other enrolled users&apos; samples as impostors.
         </p>
         <p className="mt-4 font-mono text-2xl tracking-widest text-center">{PASSPHRASE}</p>
         <input
@@ -93,6 +107,11 @@ export default function Enrolment() {
           <span>{sampleCount} / {status?.target ?? 40} samples</span>
           <span>Status: <strong className="text-slate-200">{statusLabel(status?.status)}</strong></span>
         </div>
+        {practiceCount < PRACTICE_ATTEMPTS && (
+          <p className="mt-1 text-xs text-amber-300">
+            practice {practiceCount}/{PRACTICE_ATTEMPTS} — these attempts are not sent to the server.
+          </p>
+        )}
 
         <div className="mt-4 rounded bg-slate-900/60 p-3 text-xs text-slate-300">
           <p>Other enrolled users (impostors): {status?.otherEnrolledUsers ?? 0} / {status?.minimumImpostorUsers ?? 3}</p>
@@ -103,10 +122,23 @@ export default function Enrolment() {
           {status?.trainedAt && <p className="mt-1">Trained: {status.trainedAt.slice(0, 19)}</p>}
         </div>
 
+        <label htmlFor="train-password" className="mt-4 block text-xs text-slate-400">
+          Account password (required to retrain)
+        </label>
+        <input
+          id="train-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={busy}
+          className="mt-1 w-full rounded bg-slate-700 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-cyan-500"
+          placeholder="account password"
+        />
         <button
           onClick={train}
           disabled={busy || !status?.canTrain}
-          className="mt-4 w-full rounded bg-cyan-600 px-4 py-2 text-sm font-semibold hover:bg-cyan-500 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-400"
+          className="mt-2 w-full rounded bg-cyan-600 px-4 py-2 text-sm font-semibold hover:bg-cyan-500 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-400"
         >
           Train my model
         </button>

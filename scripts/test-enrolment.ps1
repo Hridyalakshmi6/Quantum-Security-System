@@ -30,6 +30,7 @@ function Sample($i) {
     }
 }
 function Body($i) { @{ features = @(Sample $i) } | ConvertTo-Json -Compress -Depth 4 }
+function PwBody($p) { @{ password = $p } | ConvertTo-Json -Compress }
 function PostSamples($tok, $i, $n) {
     $bad = 0
     1..$n | ForEach-Object { if ((Api POST enrolment/samples (Body $i) $tok).Code -ne "202") { $bad++ } }
@@ -64,7 +65,12 @@ $r = Api POST enrolment/samples '{"features":[0.1,0.2]}' $tok["enr1"]
 Check "wrong number of values is refused" ($r.Code -eq "400") "HTTP $($r.Code)"
 
 "`n[2] Gate: no samples yet"
-$r = Api POST enrolment/train $null $tok["enr1"]
+$r = Api POST enrolment/train '{}' $tok["enr1"]
+Check "retraining without the password is refused" ($r.Code -eq "400" -or $r.Code -eq "403") "HTTP $($r.Code)"
+$r = Api POST enrolment/train (PwBody "definitely-wrong") $tok["enr1"]
+Check "wrong password is refused with 403" ($r.Code -eq "403") "HTTP $($r.Code) $($r.Body)"
+Check "MODEL_RETRAIN_DENIED audit row written" ((Db "SELECT count(*) FROM audit_logs WHERE action='MODEL_RETRAIN_DENIED'") -eq "1") "no row"
+$r = Api POST enrolment/train (PwBody $pw["enr1"]) $tok["enr1"]
 Check "training refused with 409" ($r.Code -eq "409") "HTTP $($r.Code)"
 Check "reason says how many samples are missing" ($r.Body -match "0/40") $r.Body
 
@@ -73,18 +79,18 @@ Check "45 samples stored" ((PostSamples $tok["enr1"] 1 45) -eq 0) "some posts fa
 $st = (Api GET enrolment/status $null $tok["enr1"]).Body | ConvertFrom-Json
 Check "status reports 45 samples" ($st.sampleCount -eq 45) "got $($st.sampleCount)"
 Check "status is INSUFFICIENT_IMPOSTORS" ($st.status -eq "INSUFFICIENT_IMPOSTORS") "got $($st.status)"
-$r = Api POST enrolment/train $null $tok["enr1"]
+$r = Api POST enrolment/train (PwBody $pw["enr1"]) $tok["enr1"]
 Check "training refused (needs other users)" ($r.Code -eq "409" -and $r.Body -match "other enrolled users") "HTTP $($r.Code) $($r.Body)"
 
 "`n[4] Two other users enrol: still below the minimum of three"
 PostSamples $tok["enr2"] 2 45 | Out-Null
 PostSamples $tok["enr3"] 3 45 | Out-Null
-$r = Api POST enrolment/train $null $tok["enr1"]
+$r = Api POST enrolment/train (PwBody $pw["enr1"]) $tok["enr1"]
 Check "training still refused with only 2 others" ($r.Code -eq "409") "HTTP $($r.Code)"
 
 "`n[5] Third other user enrols: training is allowed"
 PostSamples $tok["enr4"] 4 45 | Out-Null
-$r = Api POST enrolment/train $null $tok["enr1"]
+$r = Api POST enrolment/train (PwBody $pw["enr1"]) $tok["enr1"]
 Check "training succeeds (HTTP 200)" ($r.Code -eq "200") "HTTP $($r.Code) $($r.Body)"
 if ($r.Code -eq "200") {
     $st = $r.Body | ConvertFrom-Json
@@ -100,7 +106,15 @@ if (Test-Path $meta) {
 }
 Check "MODEL_ENROLLED audit row written" ((Db "SELECT count(*) FROM audit_logs WHERE action='MODEL_ENROLLED'") -eq "1") "no row"
 
-"`n[6] The new model is used for live scoring (10 genuine windows, then 10 from an unseen stranger)"
+"`n[6] Sample cap: refuse a new sample at 200 without deleting older ones"
+Check "155 more samples stored for enr2 (reaching 200)" ((PostSamples $tok["enr2"] 2 155) -eq 0) "some posts failed"
+$st = (Api GET enrolment/status $null $tok["enr2"]).Body | ConvertFrom-Json
+Check "enr2 has exactly 200 samples" ($st.sampleCount -eq 200) "got $($st.sampleCount)"
+$r = Api POST enrolment/samples (Body 2) $tok["enr2"]
+Check "the 201st sample is refused with 409" ($r.Code -eq "409") "HTTP $($r.Code) $($r.Body)"
+Check "old samples were not deleted" ((Db "SELECT count(*) FROM enrolment_samples WHERE user_id=(SELECT id FROM users WHERE username='enr2')") -eq "200") "count changed"
+
+"`n[7] The new model is used for live scoring (10 genuine windows, then 10 from an unseen stranger)"
 $codes = 1..10 | ForEach-Object { (Api POST auth/keystrokes (Body 1) $tok["enr1"]).Code }
 Check "genuine windows accepted by the API (202)" (($codes | Where-Object { $_ -ne "202" }).Count -eq 0) ($codes -join " ")
 $codes = 1..10 | ForEach-Object { (Api POST auth/keystrokes (Body 6) $tok["enr1"]).Code }
@@ -112,7 +126,7 @@ Check "most genuine windows matched (at least 5/10)" ($gen -ge 5) "matched $gen"
 Check "most stranger windows rejected (at least 9/10)" ($imp -ge 9) "rejected $imp"
 "        typing-mismatch events recorded: " + (Db "SELECT count(*) FROM security_events WHERE event_type='BEHAVIOUR_MISMATCH'")
 
-"`n[7] A user with no model"
+"`n[8] A user with no model"
 $r = Api POST auth/keystrokes (Body 2) $tok["enr2"]
 Check "enr2 has no model yet (409)" ($r.Code -eq "409") "HTTP $($r.Code)"
 

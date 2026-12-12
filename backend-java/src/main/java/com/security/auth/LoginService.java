@@ -58,17 +58,8 @@ public class LoginService {
             audit(u.id(), "LOGIN_BLOCKED", ip, u.username());
             return Optional.empty();
         }
-        if (tooLong || !encoder.matches(password, u.hash())) {
-            int failures = jdbc.sql("""
-                    UPDATE users
-                    SET failed_login_count = failed_login_count + 1,
-                        locked_until = CASE WHEN failed_login_count + 1 >= :max
-                            THEN now() + (CAST(:mins AS INTEGER) * interval '1 minute')
-                            ELSE locked_until END
-                    WHERE id = :id
-                    RETURNING failed_login_count""")
-                    .param("max", MAX_FAILURES).param("mins", LOCK_MINUTES).param("id", u.id())
-                    .query(Integer.class).single();
+        if (!PasswordCheck.matches(encoder, password, u.hash())) {
+            int failures = recordCredentialFailure(u.id());
             audit(u.id(), "LOGIN_FAILED", ip, u.username());
             if (failures >= MAX_FAILURES) {
                 audit(u.id(), "ACCOUNT_LOCKED", ip, u.username());
@@ -76,8 +67,7 @@ public class LoginService {
             return Optional.empty();
         }
 
-        jdbc.sql("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = :id")
-                .param("id", u.id()).update();
+        clearCredentialFailures(u.id());
 
         byte[] raw = new byte[32];
         random.nextBytes(raw);
@@ -99,6 +89,26 @@ public class LoginService {
         out.put("username", u.username());
         out.put("roles", roles(u.id()));
         return Optional.of(out);
+    }
+
+    /**
+     * Verifies the authenticated user's own password for a sensitive action (for example
+     * retraining their typing model). Reuses the login failure counter and lockout so guessing
+     * through a stolen session is limited in the same way as at login. Never audits or logs
+     * the password.
+     */
+    public boolean verifyPassword(AuthUser user, String password) {
+        UserRow u = findUserById(user.userId()).orElse(null);
+        if (u == null || !"ACTIVE".equals(u.status()) || u.locked()) {
+            encoder.matches("x", dummyHash);   // spend the same time as a real check
+            return false;
+        }
+        if (!PasswordCheck.matches(encoder, password, u.hash())) {
+            recordCredentialFailure(u.id());
+            return false;
+        }
+        clearCredentialFailures(u.id());
+        return true;
     }
 
     public Optional<UsernamePasswordAuthenticationToken> authenticate(String token) {
@@ -138,6 +148,36 @@ public class LoginService {
         out.put("roles", roles(user.userId()));
         out.put("permissions", permissions(user.userId()));
         return out;
+    }
+
+    /** Increments the shared failure counter and locks the account when the limit is reached. */
+    private int recordCredentialFailure(long userId) {
+        return jdbc.sql("""
+                UPDATE users
+                SET failed_login_count = failed_login_count + 1,
+                    locked_until = CASE WHEN failed_login_count + 1 >= :max
+                        THEN now() + (CAST(:mins AS INTEGER) * interval '1 minute')
+                        ELSE locked_until END
+                WHERE id = :id
+                RETURNING failed_login_count""")
+                .param("max", MAX_FAILURES).param("mins", LOCK_MINUTES).param("id", userId)
+                .query(Integer.class).single();
+    }
+
+    private void clearCredentialFailures(long userId) {
+        jdbc.sql("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = :id")
+                .param("id", userId).update();
+    }
+
+    private Optional<UserRow> findUserById(long id) {
+        return jdbc.sql("""
+                SELECT id, username, password_hash, status,
+                       (locked_until IS NOT NULL AND locked_until > now()) AS locked
+                FROM users WHERE id = :id""")
+                .param("id", id)
+                .query((rs, n) -> new UserRow(rs.getLong("id"), rs.getString("username"),
+                        rs.getString("password_hash"), rs.getString("status"), rs.getBoolean("locked")))
+                .optional();
     }
 
     private Optional<UserRow> findUser(String username) {
