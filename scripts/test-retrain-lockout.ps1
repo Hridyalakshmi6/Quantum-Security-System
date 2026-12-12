@@ -38,6 +38,13 @@ Check "a fresh login is refused while locked (401)" ($r.Code -eq "401") "HTTP $(
 Check "six MODEL_RETRAIN_DENIED audit rows for this user" ((Db "SELECT count(*) FROM audit_logs a JOIN users u ON u.id = a.actor_user_id WHERE a.action='MODEL_RETRAIN_DENIED' AND u.username='$name'") -eq "6") "count differs"
 Check "no password text appears in any audit details" ((Db "SELECT count(*) FROM audit_logs WHERE details::text LIKE '%wrong-password-1%' OR details::text LIKE '%$pass%'") -eq "0") "password leaked"
 
+$locked = Db "SELECT count(*) FROM audit_logs a JOIN users u ON u.id = a.actor_user_id WHERE a.action='ACCOUNT_LOCKED' AND u.username='$name'"
+Check "one ACCOUNT_LOCKED audit row for this user" ($locked -eq "1") "count $locked"
+$failed = Db "SELECT count(*) FROM security_events e JOIN users u ON u.id = e.user_id WHERE e.event_type='RETRAIN_PASSWORD_FAILED' AND u.username='$name'"
+Check "five RETRAIN_PASSWORD_FAILED security events for this user" ($failed -eq "5") "count $failed"
+Check "retrain-failure events use AUTH_ML / MEDIUM / 25" ((Db "SELECT count(*) FROM security_events e JOIN users u ON u.id = e.user_id WHERE e.event_type='RETRAIN_PASSWORD_FAILED' AND u.username='$name' AND e.source_module='AUTH_ML' AND e.severity='MEDIUM' AND e.risk_score=25") -eq "5") "attributes differ"
+Check "no password text appears in any security event" ((Db "SELECT count(*) FROM security_events WHERE description LIKE '%wrong-password-1%' OR details::text LIKE '%wrong-password-1%' OR details::text LIKE '%$pass%'") -eq "0") "password leaked"
+
 "`n=== $(if ($script:fail) { "$($script:fail) CHECK(S) FAILED" } else { "All checks passed" }) ==="
 "The lock clears itself after 15 minutes. The throwaway user can stay."
 exit $script:fail

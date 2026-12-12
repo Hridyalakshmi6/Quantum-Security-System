@@ -67,7 +67,10 @@ Check "wrong number of values is refused" ($r.Code -eq "400") "HTTP $($r.Code)"
 "`n[2] Gate: no samples yet"
 $r = Api POST enrolment/train '{}' $tok["enr1"]
 Check "retraining without the password is refused" ($r.Code -eq "400" -or $r.Code -eq "403") "HTTP $($r.Code)"
-$r = Api POST enrolment/train (PwBody "definitely-wrong") $tok["enr1"]
+# Probe the wrong-password gate with enr4, not enr1: a retrain failure now records a 25-point
+# security event, and adding that to enr1's later typing-mismatch risk would restrict enr1
+# before the stranger-window checks below could finish.
+$r = Api POST enrolment/train (PwBody "definitely-wrong") $tok["enr4"]
 Check "wrong password is refused with 403" ($r.Code -eq "403") "HTTP $($r.Code) $($r.Body)"
 Check "MODEL_RETRAIN_DENIED audit row written" ((Db "SELECT count(*) FROM audit_logs WHERE action='MODEL_RETRAIN_DENIED'") -eq "1") "no row"
 $r = Api POST enrolment/train (PwBody $pw["enr1"]) $tok["enr1"]

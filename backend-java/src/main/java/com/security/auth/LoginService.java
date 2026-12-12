@@ -30,6 +30,34 @@ public class LoginService {
     private record UserRow(long id, String username, String hash, String status, boolean locked) {
     }
 
+    /** Outcome of a sensitive-action password check, shared with callers such as model retraining. */
+    public enum PasswordOutcome { MATCH, WRONG_PASSWORD, BLOCKED }
+
+    /**
+     * Result of {@link #verifyPassword}. {@code lockTriggered} is true only when this particular
+     * check incremented the shared failure counter to the lock threshold.
+     */
+    public record PasswordVerification(PasswordOutcome outcome, boolean lockTriggered) {
+
+        public boolean verified() {
+            return outcome == PasswordOutcome.MATCH;
+        }
+
+        static PasswordVerification matched() {
+            return new PasswordVerification(PasswordOutcome.MATCH, false);
+        }
+
+        /** A wrong password whose shared failure counter has just been incremented to {@code failures}. */
+        static PasswordVerification wrongPassword(int failures) {
+            return new PasswordVerification(PasswordOutcome.WRONG_PASSWORD, failures >= MAX_FAILURES);
+        }
+
+        /** The account is missing, inactive or already locked, so no password was checked. */
+        static PasswordVerification blocked() {
+            return new PasswordVerification(PasswordOutcome.BLOCKED, false);
+        }
+    }
+
     private final JdbcClient jdbc;
     private final PasswordEncoder encoder;
     private final String dummyHash;
@@ -97,18 +125,18 @@ public class LoginService {
      * through a stolen session is limited in the same way as at login. Never audits or logs
      * the password.
      */
-    public boolean verifyPassword(AuthUser user, String password) {
+    public PasswordVerification verifyPassword(AuthUser user, String password) {
         UserRow u = findUserById(user.userId()).orElse(null);
         if (u == null || !"ACTIVE".equals(u.status()) || u.locked()) {
             encoder.matches("x", dummyHash);   // spend the same time as a real check
-            return false;
+            return PasswordVerification.blocked();
         }
         if (!PasswordCheck.matches(encoder, password, u.hash())) {
-            recordCredentialFailure(u.id());
-            return false;
+            int failures = recordCredentialFailure(u.id());
+            return PasswordVerification.wrongPassword(failures);
         }
         clearCredentialFailures(u.id());
-        return true;
+        return PasswordVerification.matched();
     }
 
     public Optional<UsernamePasswordAuthenticationToken> authenticate(String token) {

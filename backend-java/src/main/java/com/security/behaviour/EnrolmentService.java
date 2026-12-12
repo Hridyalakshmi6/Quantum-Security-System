@@ -2,6 +2,9 @@ package com.security.behaviour;
 
 import com.security.auth.AuthUser;
 import com.security.auth.LoginService;
+import com.security.auth.LoginService.PasswordOutcome;
+import com.security.auth.LoginService.PasswordVerification;
+import com.security.events.SecurityEventService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,17 +30,22 @@ public class EnrolmentService {
 
     private static final Logger log = LoggerFactory.getLogger(EnrolmentService.class);
 
+    // Initial design value (not calibrated): a failed retrain password attempt is medium risk.
+    private static final int RETRAIN_PASSWORD_FAILED_RISK = 25;
+
     private record StatusRow(String status, Double threshold, String source, String trainedAt) {
     }
 
     private final JdbcClient jdbc;
     private final MlAuthClient ml;
     private final LoginService login;
+    private final SecurityEventService events;
 
-    public EnrolmentService(JdbcClient jdbc, MlAuthClient ml, LoginService login) {
+    public EnrolmentService(JdbcClient jdbc, MlAuthClient ml, LoginService login, SecurityEventService events) {
         this.jdbc = jdbc;
         this.ml = ml;
         this.login = login;
+        this.events = events;
     }
 
     @Transactional
@@ -88,8 +96,18 @@ public class EnrolmentService {
 
     public Map<String, Object> train(AuthUser user, String password) {
         // Retraining is a sensitive action: a stolen session alone must not be enough.
-        if (!login.verifyPassword(user, password)) {
+        PasswordVerification check = login.verifyPassword(user, password);
+        if (!check.verified()) {
             auditRetrainDenied(user);
+            if (check.lockTriggered()) {
+                auditAccountLocked(user);
+            }
+            if (check.outcome() == PasswordOutcome.WRONG_PASSWORD) {
+                events.record(user.userId(), user.sessionId(), "RETRAIN_PASSWORD_FAILED", "AUTH_ML",
+                        "MEDIUM", RETRAIN_PASSWORD_FAILED_RISK,
+                        "Model retraining refused: password check failed",
+                        "POST", "/api/enrolment/train");
+            }
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "password check failed");
         }
 
@@ -180,6 +198,15 @@ public class EnrolmentService {
                 INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details)
                 VALUES (:u, 'MODEL_RETRAIN_DENIED', 'USER', CAST(:tid AS VARCHAR), '{}'::jsonb)""")
                 .param("u", user.userId()).param("tid", String.valueOf(user.userId())).update();
+    }
+
+    private void auditAccountLocked(AuthUser user) {
+        jdbc.sql("""
+                INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details)
+                VALUES (:u, 'ACCOUNT_LOCKED', 'USER', CAST(:tid AS VARCHAR),
+                        jsonb_build_object('username', CAST(:uname AS TEXT)))""")
+                .param("u", user.userId()).param("tid", String.valueOf(user.userId()))
+                .param("uname", user.username()).update();
     }
 
     private void audit(AuthUser user, int samples, int impostorUsers) {
