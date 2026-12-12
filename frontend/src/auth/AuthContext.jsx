@@ -65,7 +65,16 @@ export function AuthProvider({ children }) {
       setSession(null)
       throw new Error('Session expired. Please log in again.')
     }
-    if (r.status === 403) throw new Error('Your account does not have permission to do this.')
+    if (r.status === 403) {
+      let msg = 'Your account does not have permission to do this.'
+      try {
+        const d = await r.json()
+        if (d.error && d.error !== 'forbidden') msg = d.error
+      } catch {
+        // keep the default message
+      }
+      throw new Error(msg)
+    }
     if (!r.ok) {
       let msg = `Request failed (HTTP ${r.status})`
       try {

@@ -37,7 +37,8 @@ public class EnrolmentController {
     }
 
     @PostMapping("/train")
-    public Map<String, Object> train(@AuthenticationPrincipal AuthUser user) {
-        return service.train(user);
+    public Map<String, Object> train(@Valid @RequestBody EnrolmentTrainRequest req,
+                                     @AuthenticationPrincipal AuthUser user) {
+        return service.train(user, req.password());
     }
 }
