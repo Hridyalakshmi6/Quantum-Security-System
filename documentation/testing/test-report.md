@@ -191,7 +191,7 @@ Observed:
 - Host: normal window `flagged=False score=0.0005`; failed-login burst `flagged=True score=0.9996`;
   `RESTRICT` alert, `emp1` `RESTRICTED`.
 - Restricted account: old token 401; new login 401.
-- Admin alerts: `RESTRICT (100.0), REAUTHENTICATE (65.0), WARNING (40.0)`; restore -> `ACTIVE`;
+- Admin alerts: `RESTRICT (99.9), REAUTHENTICATE (65.0), WARNING (40.0)`; restore -> `ACTIVE`;
   `emp1` logs in again.
 - Self-promotion after restore: 403.
 - Audit actions: `ACCOUNT_RESTORED 1; ALERT_RAISED 4; EMAIL_FAILED 1; LOGIN_BLOCKED 1;
